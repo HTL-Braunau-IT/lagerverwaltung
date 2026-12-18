@@ -181,37 +181,53 @@ export const storageRoomRouter = createTRPCRouter({
   backendDelete: adminProcedure
     .input(backendDeleteStorageRoomInput)
     .mutation(async ({ ctx, input }) => {
-      const locationIds = await ctx.db.storageLocation.findMany({
-        where: { storageRoomId: input.id },
-        select: { id: true },
-      });
-
-      if (locationIds.length > 0) {
-        await ctx.db.$transaction(async (tx) => {
-          await tx.product.updateMany({
-            where: {
-              storageLocationId: {
-                in: locationIds.map((location) => location.id),
-              },
-            },
-            data: {
-              storageLocationId: null,
-            },
-          });
-
-          await tx.storageLocation.deleteMany({
-            where: {
-              id: {
-                in: locationIds.map((location) => location.id),
-              },
-            },
-          });
+      await ctx.db.$transaction(async (tx) => {
+        const room = await tx.storageRoom.findUnique({
+          where: { id: input.id },
+          select: {
+            id: true,
+            _count: { select: { orders: true, loans: true, lendableItems: true } },
+          },
         });
-      }
+        if (!room) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Lagerraum wurde nicht gefunden." });
+        }
 
-      await ctx.db.storageRoom.delete({
-        where: { id: input.id },
-        select: { id: true },
+        // Orders, loans and lendable items reference the room with onDelete: Restrict.
+        // Refuse up front instead of failing halfway with a raw FK error.
+        const blockers = [
+          room._count.orders > 0 ? `${room._count.orders} Bestellung(en)` : null,
+          room._count.loans > 0 ? `${room._count.loans} Ausleihe(n)` : null,
+          room._count.lendableItems > 0 ? `${room._count.lendableItems} Leihgerät(e)` : null,
+        ].filter((entry): entry is string => entry !== null);
+        if (blockers.length > 0) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `Der Lagerraum kann nicht gelöscht werden, da noch ${blockers.join(", ")} zugeordnet sind.`,
+          });
+        }
+
+        const locationIds = (
+          await tx.storageLocation.findMany({
+            where: { storageRoomId: input.id },
+            select: { id: true },
+          })
+        ).map((location) => location.id);
+
+        if (locationIds.length > 0) {
+          await tx.product.updateMany({
+            where: { storageLocationId: { in: locationIds } },
+            data: { storageLocationId: null },
+          });
+          await tx.storageLocation.deleteMany({
+            where: { id: { in: locationIds } },
+          });
+        }
+
+        await tx.storageRoom.delete({
+          where: { id: input.id },
+          select: { id: true },
+        });
       });
 
       return { ok: true as const };

@@ -155,8 +155,15 @@ export function StorageLocationsAdminPanel() {
         </div>
         <button
           type="button"
+          onClick={() => router.push("/backend/storage/rooms")}
+          className="ml-auto inline-flex items-center rounded-full bg-card/40 px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-primary/10"
+        >
+          Lager verwalten
+        </button>
+        <button
+          type="button"
           onClick={() => router.push("/backend/storage/locations/new")}
-          className="ml-auto inline-flex items-center rounded-full bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+          className="inline-flex items-center rounded-full bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
         >
           <span className="mr-2 inline-flex [&_svg]:h-4 [&_svg]:w-4">
             <PlusIcon />
